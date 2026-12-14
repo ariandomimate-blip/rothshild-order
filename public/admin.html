@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090807"><meta name="robots" content="noindex,nofollow">
+<title>Administration · ROTHSHILD Order of Light</title>
+<link rel="stylesheet" href="/admin.css">
+<script src="/admin.js" defer></script>
+</head>
+<body>
+<header><a href="/" class="brand">♜ ROTHSHILD <span>ORDER OF LIGHT</span></a><nav><a href="/">Zur Webseite</a><button id="logout" class="quiet" hidden>Abmelden</button></nav></header>
+<main>
+<section class="intro"><p class="eyebrow">GESCHÜTZTER VERWALTUNGSBEREICH</p><h1>Administration</h1><p>Mitglieder, Registrierungen und Freigaben verwalten. Live-Daten werden ausschließlich nach erfolgreicher Administrator-Anmeldung geladen.</p></section>
+<section id="loginPanel" class="panel login-panel">
+<h2>Administrator-Anmeldung</h2><form id="loginForm"><label>E-Mail oder Benutzername<input name="email" type="text" autocomplete="username" required></label><label>Passwort<input name="password" type="password" autocomplete="current-password" required></label><button class="gold" type="submit">Sicher anmelden</button><p id="loginMessage" class="message" role="status"></p></form>
+</section>
+<section id="dashboard" hidden>
+<div class="toolbar"><div><p class="eyebrow">LIVE-ÜBERSICHT</p><h2>Registrierungsstand</h2></div><div class="toolbar-actions"><span id="lastUpdated" class="muted">Noch nicht geladen</span><button id="refresh" class="outline">Aktualisieren</button></div></div>
+<div class="metrics">
+<article class="metric"><span>Registrierungen gesamt</span><strong id="totalCount">–</strong></article>
+<article class="metric pending"><span>Offene Anträge</span><strong id="pendingCount">–</strong></article>
+<article class="metric approved"><span>Freigeschaltet</span><strong id="approvedCount">–</strong></article>
+<article class="metric"><span>Heute registriert</span><strong id="todayCount">–</strong></article>
+<article class="metric"><span>Letzte 30 Tage</span><strong id="monthCount">–</strong></article>
+<article class="metric"><span>Abgelehnt / gesperrt</span><strong id="inactiveCount">–</strong></article>
+</div>
+<div class="panel chart-panel"><div class="panel-heading"><h3>Neue Registrierungen · 30 Tage</h3><span class="muted">Tageswerte</span></div><div id="registrationChart" class="chart" aria-label="Registrierungen der letzten 30 Tage"></div></div>
+<div class="toolbar members-toolbar"><div><p class="eyebrow">MITGLIEDERVERWALTUNG</p><h2>Konten & Anträge</h2></div><input id="search" class="search" type="search" placeholder="Name oder E-Mail suchen" aria-label="Mitglieder suchen"></div>
+<div id="accessNotice" class="notice" role="status"></div>
+<div class="table-wrap"><table><thead><tr><th>Mitglied</th><th>Registriert</th><th>Status</th><th>Rolle</th><th>Aktionen</th></tr></thead><tbody id="usersBody"><tr><td colspan="5">Daten werden geladen …</td></tr></tbody></table></div>
+<p class="muted footnote">Es werden maximal die 300 zuletzt registrierten Konten in der Liste angezeigt. Die Kennzahlen stammen aus einer separaten Datenbankzählung und sind vollständig. Gelöschte/anonymisierte Konten werden nicht mitgezählt.</p>
+</section>
+</main>
+<footer>ROTHSHILD · Administration · Zugriff nur für berechtigte Konten</footer>
+</body></html>
