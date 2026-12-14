@@ -63,7 +63,8 @@ function tokenFor(u){return jwt.sign({sub:u.id,role:u.role,status:u.status},proc
 async function auth(req,res,next){
  try{const header=req.get('authorization')||'';const bearer=header.startsWith('Bearer ')?header.slice(7):'';const t=bearer||req.cookies.session;if(!t)return res.status(401).json({error:'Sign-in required'});const p=jwt.verify(t,process.env.JWT_SECRET,{issuer:'rothshild-platform'});const r=await q('SELECT id,email,display_name,role,status FROM users WHERE id=$1',[p.sub]);if(!r.rowCount)return res.status(401).json({error:'Konto nicht gefunden'});if(['suspended','rejected'].includes(r.rows[0].status))return res.status(403).json({error:'Dieses Konto ist gesperrt oder deaktiviert.'});req.user=r.rows[0];next();}catch{return res.status(401).json({error:'Sitzung ungültig oder abgelaufen'});}
 }
-const roles=(...allowed)=>(req,res,next)=>allowed.includes(req.user.role)?next():res.status(403).json({error:'Permission denied'});
+const isAdminRole=role=>role==='admin'||role==='superadmin';
+const roles=(...allowed)=>(req,res,next)=>(allowed.includes(req.user.role)||(isAdminRole(req.user.role)&&allowed.includes('admin')))?next():res.status(403).json({error:'Permission denied'});
 const approved=(req,res,next)=>req.user.status==='approved'?next():res.status(403).json({error:'Membership has not yet been approved'});
 const clean=(v,max=4000)=>String(v??'').trim().slice(0,max);
 function messageKey(){const raw=process.env.MESSAGE_ENCRYPTION_KEY||'';const key=Buffer.from(raw,'base64');if(key.length!==32)throw new Error('MESSAGE_ENCRYPTION_KEY must be a base64-encoded 32-byte key');return key;}
@@ -146,7 +147,7 @@ app.post('/api/applications',rateLimit({windowMs:60*60*1000,limit:5,standardHead
 app.post('/api/auth/register',async(req,res)=>{
  const email=clean(req.body.email,254).toLowerCase(), name=clean(req.body.displayName,70), password=String(req.body.password||'');
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||name.length<2||password.length<12)return res.status(400).json({error:'Please provide a valid email address, display name, and password of at least 12 characters.'});
- try{const hash=await bcrypt.hash(password,12);const ownerEmail=(process.env.SITE_OWNER_EMAIL||'gaussa72@gmail.com').toLowerCase();const isOwner=email===ownerEmail;const status=isOwner?'approved':'pending';const role=isOwner?'admin':'applicant';await q('INSERT INTO users(email,display_name,password_hash,role,status) VALUES($1,$2,$3,$4,$5)',[email,name,hash,role,status]);res.status(201).json({message:status==='approved'?'Account created and approved. You can now sign in.':'Application received. Administrator approval is required.'});}
+ try{const hash=await bcrypt.hash(password,12);const ownerEmail=(process.env.SITE_OWNER_EMAIL||'gaussa72@gmail.com').toLowerCase();const isOwner=email===ownerEmail;const status=isOwner?'approved':'pending';const role=isOwner?'superadmin':'applicant';await q('INSERT INTO users(email,display_name,password_hash,role,status) VALUES($1,$2,$3,$4,$5)',[email,name,hash,role,status]);res.status(201).json({message:status==='approved'?'Account created and approved. You can now sign in.':'Application received. Administrator approval is required.'});}
  catch(e){res.status(e.code==='23505'?409:500).json({error:e.code==='23505'?'Email address is already registered':'Registration is currently unavailable'});}
 });
 app.post('/api/auth/login',async(req,res)=>{
@@ -154,7 +155,7 @@ app.post('/api/auth/login',async(req,res)=>{
  let r=await q('SELECT id,email,display_name,password_hash,role,status FROM users WHERE lower(email)=lower($1)',[email]);
  if(!r.rowCount){r=await q('SELECT id,email,display_name,password_hash,role,status FROM users WHERE lower(trim(display_name))=lower(trim($1)) ORDER BY created_at ASC LIMIT 2',[email]);}
  if(r.rowCount!==1||!(await bcrypt.compare(password,r.rows[0].password_hash)))return res.status(401).json({error:'Invalid sign-in details'});
- let u=r.rows[0];if(['suspended','rejected'].includes(u.status))return res.status(403).json({error:'Dieses Konto ist gesperrt oder deaktiviert.'});const ownerEmail=(process.env.SITE_OWNER_EMAIL||'gaussa72@gmail.com').toLowerCase();if(u.email.toLowerCase()===ownerEmail&&(u.status!=='approved'||u.role!=='admin')){const updated=await q("UPDATE users SET role='admin',status='approved' WHERE id=$1 RETURNING id,email,display_name,role,status",[u.id]);if(updated.rowCount)u=updated.rows[0];}res.cookie('session',tokenFor(u),{...cookieOpts,maxAge:2*60*60*1000});
+ let u=r.rows[0];if(['suspended','rejected'].includes(u.status))return res.status(403).json({error:'Dieses Konto ist gesperrt oder deaktiviert.'});const ownerEmail=(process.env.SITE_OWNER_EMAIL||'gaussa72@gmail.com').toLowerCase();if(u.email.toLowerCase()===ownerEmail&&(u.status!=='approved'||u.role!=='superadmin')){const updated=await q("UPDATE users SET role='superadmin',status='approved' WHERE id=$1 RETURNING id,email,display_name,role,status",[u.id]);if(updated.rowCount)u=updated.rows[0];}res.cookie('session',tokenFor(u),{...cookieOpts,maxAge:2*60*60*1000});
  res.json({token:tokenFor(u),user:{id:u.id,email:u.email,displayName:u.display_name,role:u.role,status:u.status}});
 });
 
@@ -210,6 +211,7 @@ app.patch('/api/admin/users/:id',auth,roles('admin'),async(req,res)=>{
  const role=['applicant','member','mentor','moderator','admin'].includes(req.body.role)?req.body.role:null;
  if(!status&&!role)return res.status(400).json({error:'Keine gültige Änderung'});
  const target=await q('SELECT id,role,status FROM users WHERE id=$1',[req.params.id]);if(!target.rowCount)return res.status(404).json({error:'Mitglied nicht gefunden'});
+ if(target.rows[0].role==='superadmin')return res.status(403).json({error:'Das Superadmin-Konto ist geschützt.'});
  if(target.rows[0].role==='admin'&&(status==='suspended'||status==='rejected'||(role&&role!=='admin'))){if(req.params.id===req.user.id)return res.status(400).json({error:'Du kannst deine eigene Administratorberechtigung nicht entfernen.'});const admins=await q("SELECT COUNT(*)::int AS count FROM users WHERE role='admin' AND status='approved'");if(admins.rows[0].count<=1)return res.status(409).json({error:'Der letzte freigegebene Administrator ist geschützt.'});}
  const r=await q('UPDATE users SET status=COALESCE($1,status),role=COALESCE($2,role) WHERE id=$3 RETURNING id,email,display_name,role,status',[status,role,req.params.id]);
  if(!r.rowCount)return res.status(404).json({error:'Mitglied nicht gefunden'});await q('INSERT INTO security_audit_log(actor_user_id,action,target_user_id,details) VALUES($1,$2,$3,$4::jsonb)',[req.user.id,'admin.user.updated',r.rows[0].id,JSON.stringify({status:status||undefined,role:role||undefined})]);res.json(r.rows[0]);
@@ -219,8 +221,9 @@ app.delete('/api/admin/users/:id',auth,roles('admin'),async(req,res)=>{
   if(req.params.id===req.user.id)return res.status(400).json({error:'Du kannst dein eigenes Konto nicht löschen.'});
   const target=await q('SELECT id,role,status FROM users WHERE id=$1',[req.params.id]);
   if(!target.rowCount)return res.status(404).json({error:'Konto nicht gefunden.'});
+  if(target.rows[0].role==='superadmin')return res.status(403).json({error:'Das Superadmin-Konto ist geschützt.'});
   if(target.rows[0].role==='admin'){
-   const admins=await q("SELECT COUNT(*)::int AS count FROM users WHERE role='admin' AND status='approved'");
+   const admins=await q("SELECT COUNT(*)::int AS count FROM users WHERE role IN ('admin','superadmin') AND status='approved'");
    if(admins.rows[0].count<=1)return res.status(409).json({error:'Der letzte freigegebene Administrator kann nicht gelöscht werden.'});
   }
   const replacementEmail='deleted-'+randomBytes(16).toString('hex')+'@deleted.invalid';
