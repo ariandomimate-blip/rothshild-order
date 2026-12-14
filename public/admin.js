@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s);
 const tokenKey='rothshild_session_token';
-const API_ORIGIN=window.ROTHSHILD_API_ORIGIN||'https://the-house-of-rothshild-illuminati.onrender.com';
+const API_ORIGIN=window.location.origin; // Admin and API are served by the same Render deployment.
 let allUsers=[];let canManage=false;
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 async function api(path,opts={}){const token=sessionStorage.getItem(tokenKey);const headers={'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(opts.headers||{})};const res=await fetch(API_ORIGIN+'/api'+path,{...opts,headers,credentials:'include',cache:'no-store'});let data={};try{data=await res.json();}catch{}if(!res.ok)throw new Error(data.error||'Anfrage fehlgeschlagen ('+res.status+')');return data;}
