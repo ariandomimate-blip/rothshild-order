@@ -186,6 +186,24 @@ app.post('/api/forum/posts',auth,async(req,res)=>{
  const r=await q('INSERT INTO forum_posts(category_id,author_id,title,body) VALUES($1,$2,$3,$4) RETURNING id',[c.rows[0].id,req.user.id,title,body]);try{await notifyAdmins('Neuer Forumsbeitrag: '+title,`Member: ${req.user.display_name} (${req.user.email})\nBereich: ${slug}\nTitel: ${title}\n\n${body}` ,req.user.email)}catch(e){console.error('Forum notification mail failed:',e.message)}res.status(201).json({id:r.rows[0].id,notificationSent:true});
 });
 app.get('/api/library',auth,async(req,res)=>{const r=await q("SELECT id,title,topic,summary,body,source_note,visibility FROM library_items WHERE visibility='public' OR $1='approved' ORDER BY created_at DESC",[req.user.status]);res.json(r.rows);});
+app.get('/api/admin/stats',auth,roles('admin','moderator'),async(req,res)=>{
+ try{
+  const counts=await q(`SELECT COUNT(*)::int AS total,
+   COUNT(*) FILTER (WHERE status='pending')::int AS pending,
+   COUNT(*) FILTER (WHERE status='approved')::int AS approved,
+   COUNT(*) FILTER (WHERE status='rejected')::int AS rejected,
+   COUNT(*) FILTER (WHERE status='suspended')::int AS suspended,
+   COUNT(*) FILTER (WHERE created_at >= CURRENT_DATE)::int AS today,
+   COUNT(*) FILTER (WHERE created_at >= now()-INTERVAL '30 days')::int AS \"last30Days\"
+   FROM users WHERE email NOT LIKE '%@deleted.invalid'`);
+  const daily=await q(`SELECT to_char(day::date,'YYYY-MM-DD') AS day,COALESCE(n.count,0)::int AS count
+   FROM generate_series(CURRENT_DATE-INTERVAL '29 days',CURRENT_DATE,INTERVAL '1 day') day
+   LEFT JOIN (SELECT created_at::date AS day,COUNT(*)::int AS count FROM users WHERE email NOT LIKE '%@deleted.invalid' AND created_at >= CURRENT_DATE-INTERVAL '29 days' GROUP BY created_at::date) n ON n.day=day::date
+   ORDER BY day`);
+  res.set('Cache-Control','private, no-store, max-age=0');
+  res.json({counts:counts.rows[0],daily:daily.rows,generatedAt:new Date().toISOString()});
+ }catch(e){console.error('Admin registration stats failed:',e.message);res.status(500).json({error:'Registrierungszahlen konnten nicht geladen werden.'});}
+});
 app.get('/api/admin/users',auth,roles('admin','moderator'),async(req,res)=>{const r=await q("SELECT id,email,display_name,role,status,created_at FROM users WHERE email NOT LIKE '%@deleted.invalid' ORDER BY created_at DESC LIMIT 300");res.json(r.rows);});
 app.patch('/api/admin/users/:id',auth,roles('admin'),async(req,res)=>{
  const status=['pending','approved','rejected','suspended'].includes(req.body.status)?req.body.status:null;
