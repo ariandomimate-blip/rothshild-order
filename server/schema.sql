@@ -4,12 +4,14 @@ CREATE TABLE IF NOT EXISTS users (
  email TEXT UNIQUE NOT NULL,
  display_name TEXT NOT NULL,
  password_hash TEXT NOT NULL,
- role TEXT NOT NULL DEFAULT 'applicant' CHECK (role IN ('applicant','member','mentor','moderator','admin')),
+ role TEXT NOT NULL DEFAULT 'applicant' CHECK (role IN ('applicant','member','mentor','moderator','admin','superadmin')),
  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','suspended')),
  bio TEXT DEFAULT '',
  interests TEXT DEFAULT '',
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('applicant','member','mentor','moderator','admin','superadmin'));
 CREATE TABLE IF NOT EXISTS forum_categories (
  id UUID PRIMARY KEY DEFAULT gen_random_uuid(), slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL,
  access_level TEXT NOT NULL DEFAULT 'member' CHECK (access_level IN ('applicant','member'))
