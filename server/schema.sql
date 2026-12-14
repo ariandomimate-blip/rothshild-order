@@ -146,3 +146,24 @@ CREATE TABLE IF NOT EXISTS member_messages (
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS member_messages_conversation_created_idx ON member_messages(conversation_id,created_at DESC);
+
+-- Ensure the explicitly configured owner account is an approved superadministrator.
+-- This changes only role/status; the existing password hash and member data remain untouched.
+DO $$
+DECLARE owner_count INTEGER;
+BEGIN
+  SELECT COUNT(*) INTO owner_count
+  FROM users
+  WHERE lower(trim(email)) = 'gaussa72@gmail.com';
+
+  IF owner_count = 1 THEN
+    UPDATE users
+    SET role = 'superadmin', status = 'approved'
+    WHERE lower(trim(email)) = 'gaussa72@gmail.com';
+    RAISE NOTICE 'Owner account gaussa72@gmail.com promoted to superadministrator.';
+  ELSIF owner_count = 0 THEN
+    RAISE NOTICE 'Owner account gaussa72@gmail.com not found; no account was created and no password was changed.';
+  ELSE
+    RAISE WARNING 'Multiple owner-email matches found; no superadministrator role was changed.';
+  END IF;
+END; $$;
