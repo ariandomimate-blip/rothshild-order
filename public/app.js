@@ -1,7 +1,26 @@
 const $=s=>document.querySelector(s);
 let deferredPrompt;
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;$('#install').hidden=false});
-$('#install').addEventListener('click',async()=>{if(deferredPrompt){deferredPrompt.prompt();deferredPrompt=null;}});
+const installButton=$('#install');
+const installStatus=$('#installStatus');
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;installButton.hidden=false;installButton.textContent='App installieren';});
+window.addEventListener('appinstalled',()=>{installStatus.textContent='App wurde installiert.';installButton.hidden=true;deferredPrompt=null;});
+installButton.addEventListener('click',async()=>{
+ if(deferredPrompt){
+  deferredPrompt.prompt();
+  const choice=await deferredPrompt.userChoice;
+  installStatus.textContent=choice?.outcome==='accepted'?'Installation gestartet.':'Installation nicht bestätigt.';
+  deferredPrompt=null;
+  return;
+ }
+ const ua=navigator.userAgent||'';
+ if(/iphone|ipad|ipod/i.test(ua)){
+  installStatus.textContent='Zum Installieren: Teilen-Menü öffnen und „Zum Home-Bildschirm“ wählen.';
+ }else if(/android/i.test(ua)){
+  installStatus.textContent='Zum Installieren: Browser-Menü öffnen und „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.';
+ }else{
+  installStatus.textContent='Chrome: Menü ⋮ öffnen und „Seite installieren“ bzw. „ROTHSHILD installieren“ auswählen.';
+ }
+});
 $('#menu').onclick=()=>$('#nav').classList.toggle('open');
 const API_ORIGIN=window.ROTHSHILD_API_ORIGIN||window.location.origin;
 async function api(url,opts={}){const token=sessionStorage.getItem('rothshild_session_token');const headers={'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(opts.headers||{})};const r=await fetch(API_ORIGIN+'/api'+url,{...opts,credentials:'include',headers});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.error||'Request failed');return d}
