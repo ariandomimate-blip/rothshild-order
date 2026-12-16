@@ -198,7 +198,7 @@ app.get('/api/admin/stats',auth,roles('admin','moderator'),async(req,res)=>{
   const daily=await q(`SELECT to_char(day::date,'YYYY-MM-DD') AS day,COALESCE(n.count,0)::int AS count
    FROM generate_series(CURRENT_DATE-INTERVAL '29 days',CURRENT_DATE,INTERVAL '1 day') AS dates(day)
    LEFT JOIN (SELECT created_at::date AS day,COUNT(*)::int AS count FROM users WHERE email NOT LIKE '%@deleted.invalid' AND created_at >= CURRENT_DATE-INTERVAL '29 days' GROUP BY created_at::date) n ON n.day=day::date
-   ORDER BY day`);
+   ORDER BY dates.day`);
   res.set('Cache-Control','private, no-store, max-age=0');
   res.json({counts:counts.rows[0],daily:daily.rows,generatedAt:new Date().toISOString()});
  }catch(e){console.error('Admin registration stats failed:',e.message);res.status(500).json({error:'Registrierungszahlen konnten nicht geladen werden.'});}
