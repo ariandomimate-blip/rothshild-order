@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s);
 const tokenKey='rothshild_session_token';
-const API_ORIGIN=window.location.origin; // Admin and API are served by the same Render deployment.
+const API_ORIGIN='https://rothshild-order-of-light-bojy.onrender.com'; // Canonical API host; also works from the separate static admin site.
 let allUsers=[];let allApplications=[];let canManage=false;
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 async function api(path,opts={}){const token=sessionStorage.getItem(tokenKey);const headers={'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(opts.headers||{})};const res=await fetch(API_ORIGIN+'/api'+path,{...opts,headers,credentials:'include',cache:'no-store'});let data={};try{data=await res.json();}catch{}if(!res.ok)throw new Error(data.error||'Anfrage fehlgeschlagen ('+res.status+')');return data;}
@@ -10,7 +10,18 @@ $('#loginForm').addEventListener('submit',async e=>{e.preventDefault();const f=n
 $('#logout').addEventListener('click',async()=>{try{await api('/auth/logout',{method:'POST'});}catch{}sessionStorage.removeItem(tokenKey);showLogin('Du wurdest abgemeldet.');});
 $('#refresh').addEventListener('click',loadDashboard);\n$('#refreshApplications').addEventListener('click',loadApplications);
 $('#search').addEventListener('input',renderUsers);
-async function loadDashboard(){try{const me=await api('/me');if(!['admin','superadmin','moderator'].includes(me.user?.role))throw new Error('Dieses Konto besitzt keine Administrationsberechtigung.');canManage=me.user.role==='admin'||me.user.role==='superadmin';showDashboard();await Promise.all([loadStats(),loadUsers(),loadApplications()]);$('#lastUpdated').textContent='Stand: '+new Date().toLocaleString('de-DE');}catch(err){showLogin(err.message);}}
+async function loadDashboard(){
+ try{
+  const me=await api('/me');
+  if(!['admin','superadmin','moderator'].includes(me.user?.role))throw new Error('Dieses Konto besitzt keine Administrationsberechtigung.');
+  canManage=me.user.role==='admin'||me.user.role==='superadmin';
+  showDashboard();
+  const results=await Promise.allSettled([loadStats(),loadUsers(),loadApplications()]);
+  if(results[0].status==='rejected')$('#registrationChart').textContent='Statistik momentan nicht verfügbar: '+results[0].reason.message;
+  if(results[1].status==='rejected')$('#usersBody').innerHTML='<tr><td colspan="5">'+esc(results[1].reason.message)+'</td></tr>';
+  $('#lastUpdated').textContent='Stand: '+new Date().toLocaleString('de-DE');
+ }catch(err){showLogin(err.message);}
+}
 async function loadStats(){const d=await api('/admin/stats');const c=d.counts||{};$('#totalCount').textContent=c.total??0;$('#pendingCount').textContent=c.pending??0;$('#approvedCount').textContent=c.approved??0;$('#todayCount').textContent=c.today??0;$('#monthCount').textContent=c.last30Days??0;$('#inactiveCount').textContent=(c.rejected??0)+(c.suspended??0);const rows=d.daily||[];const max=Math.max(1,...rows.map(x=>Number(x.count)||0));const bars=rows.map((x,i)=>{const n=Number(x.count)||0;const h=Math.max(2,Math.round(n/max*125));const y=138-h;return '<g><title>'+esc(x.day)+': '+n+'</title><rect x="'+(5+i*33)+'" y="'+y+'" width="24" height="'+h+'" rx="3"></rect></g>';}).join('');$('#registrationChart').innerHTML='<svg viewBox="0 0 1000 145" preserveAspectRatio="none" role="img" aria-label="Registrierungen der letzten 30 Tage">'+bars+'</svg>';}
 async function loadUsers(){allUsers=await api('/admin/users');renderUsers();}
 async function loadApplications(){
