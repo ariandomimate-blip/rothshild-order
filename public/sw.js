@@ -1,5 +1,5 @@
-const CACHE='order-of-light-shell-v5-media-local';
-const SHELL=['/','/style.css?v=20261105r7','/app.js?v=20261105r7','/manifest.webmanifest?v=20261105r7'];
+const CACHE='order-of-light-shell-v6-installable';
+const SHELL=['/','/style.css?v=20261105r7','/app.js?v=20261216-pwa','/manifest.webmanifest?v=20261216-pwa'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{
@@ -13,7 +13,7 @@ self.addEventListener('fetch',event=>{
   }).catch(()=>caches.match('/') ));
   return;
  }
- if(url.pathname==='/style.css'||url.pathname==='/app.js'||url.pathname==='/manifest.webmanifest'){
+ if(url.pathname==='/style.css'||url.pathname==='/app.js'||url.pathname==='/manifest.webmanifest'||url.pathname==='/app-icon.svg'){
   event.respondWith(fetch(request).then(response=>{
    if(response.ok){const copy=response.clone();caches.open(CACHE).then(cache=>cache.put(request,copy));}
    return response;
