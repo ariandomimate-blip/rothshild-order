@@ -131,11 +131,14 @@ app.post('/api/applications',rateLimit({windowMs:60*60*1000,limit:5,standardHead
  if(fullName.length<2||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||address.length<5||goals.length<2||motivation.length<2)return res.status(400).json({error:'Please complete all required fields and provide a valid email address.'});
  const body=['New membership application','', 'Full name: '+fullName,'Email address: '+email,'Address: '+address,'','Personal goals:',goals,'','Motivation:',motivation].join('\n');
  try{
-  await notifyAdmins('Membership application – '+fullName,body,email);
-  return res.status(201).json({ok:true,message:'Your application has been emailed to the administration.'});
+  const saved=await q('INSERT INTO membership_applications(full_name,email,address,goals,motivation) VALUES($1,$2,$3,$4,$5) RETURNING id,created_at',[fullName,email,address,goals,motivation]);
+  let notificationSent=false;
+  try{await notifyAdmins('Membership application – '+fullName,body,email);notificationSent=true;}
+  catch(mailError){console.error('Application email failed; application remains saved in admin dashboard:',mailError.message);}
+  return res.status(201).json({ok:true,id:saved.rows[0].id,notificationSent,message:notificationSent?'Antrag gespeichert und Administration benachrichtigt.':'Antrag gespeichert. E-Mail-Benachrichtigung derzeit nicht verfügbar; der Antrag ist in der Administration sichtbar.'});
  }catch(e){
-  console.error('Application email failed:',e.message);
-  return res.status(503).json({error:'Direct email delivery is currently unavailable. Please use the prepared email in your email app.'});
+  console.error('Application save failed:',e.message);
+  return res.status(503).json({error:'Antrag konnte nicht gespeichert werden. Bitte später erneut versuchen.'});
  }
 });
 
@@ -199,6 +202,22 @@ app.get('/api/admin/stats',auth,roles('admin','moderator'),async(req,res)=>{
   res.set('Cache-Control','private, no-store, max-age=0');
   res.json({counts:counts.rows[0],daily:daily.rows,generatedAt:new Date().toISOString()});
  }catch(e){console.error('Admin registration stats failed:',e.message);res.status(500).json({error:'Registrierungszahlen konnten nicht geladen werden.'});}
+});
+app.get('/api/admin/applications',auth,roles('admin','moderator'),async(req,res)=>{
+ try{
+  const r=await q('SELECT id,full_name,email,address,goals,motivation,status,created_at,reviewed_at FROM membership_applications ORDER BY CASE WHEN status=\'pending\' THEN 0 ELSE 1 END,created_at DESC LIMIT 500');
+  res.set('Cache-Control','private, no-store, max-age=0');res.json(r.rows);
+ }catch(e){console.error('Admin applications list failed:',e.message);res.status(500).json({error:'Mitgliedsanträge konnten nicht geladen werden.'});}
+});
+app.patch('/api/admin/applications/:id',auth,roles('admin'),async(req,res)=>{
+ const status=['reviewed','approved','rejected'].includes(req.body?.status)?req.body.status:null;
+ if(!status)return res.status(400).json({error:'Ungültiger Antragsstatus.'});
+ try{
+  const r=await q('UPDATE membership_applications SET status=$1,reviewed_at=now(),reviewed_by=$2 WHERE id=$3 RETURNING id,status,reviewed_at',[status,req.user.id,req.params.id]);
+  if(!r.rowCount)return res.status(404).json({error:'Antrag nicht gefunden.'});
+  await q('INSERT INTO security_audit_log(actor_user_id,action,details) VALUES($1,$2,$3::jsonb)',[req.user.id,'admin.application.updated',JSON.stringify({applicationId:req.params.id,status})]);
+  res.json(r.rows[0]);
+ }catch(e){console.error('Admin application update failed:',e.message);res.status(500).json({error:'Antragsstatus konnte nicht gespeichert werden.'});}
 });
 app.get('/api/admin/users',auth,roles('admin','moderator'),async(req,res)=>{const r=await q("SELECT id,email,display_name,role,status,created_at FROM users WHERE email NOT LIKE '%@deleted.invalid' ORDER BY created_at DESC LIMIT 300");res.json(r.rows);});
 app.patch('/api/admin/users/:id',auth,roles('admin'),async(req,res)=>{
