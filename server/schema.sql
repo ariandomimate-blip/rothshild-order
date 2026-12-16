@@ -167,3 +167,19 @@ BEGIN
     RAISE WARNING 'Multiple owner-email matches found; no superadministrator role was changed.';
   END IF;
 END; $$;
+
+
+-- Persist membership applications so administrators can review them in the dashboard.
+CREATE TABLE IF NOT EXISTS membership_applications (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ full_name TEXT NOT NULL,
+ email TEXT NOT NULL,
+ address TEXT NOT NULL,
+ goals TEXT NOT NULL,
+ motivation TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','reviewed','approved','rejected')),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ reviewed_at TIMESTAMPTZ,
+ reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS membership_applications_status_created_idx ON membership_applications(status,created_at DESC);
