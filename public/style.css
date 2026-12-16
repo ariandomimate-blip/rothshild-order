@@ -100,3 +100,7 @@ footer{padding:38px 20px;background:#080706;border-top:1px solid var(--line);dis
 .goog-text-highlight{background:transparent!important;box-shadow:none!important}
 body{top:0!important}
 @media(max-width:480px){#rothshild-translate{margin-right:6px}#rothshild-translate .goog-te-combo{width:94px;max-width:94px;font-size:11px}}
+
+/* PWA install feedback */
+.install-status{display:inline-block;max-width:260px;margin-left:10px;color:#e8c77f;font:12px/1.4 system-ui,sans-serif;vertical-align:middle}
+@media(max-width:760px){.install-status{display:block;margin:6px 0 0}}
