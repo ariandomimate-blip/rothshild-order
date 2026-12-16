@@ -5,5 +5,16 @@
   "display": "standalone",
   "background_color": "#080706",
   "theme_color": "#090807",
-  "description": "Wissens- und Community-Plattform"
+  "description": "Wissens- und Community-Plattform",
+  "id": "/",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "prefer_related_applications": false
 }
