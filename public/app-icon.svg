@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<rect width="512" height="512" rx="88" fill="#090807"/>
+<rect x="18" y="18" width="476" height="476" rx="72" fill="none" stroke="#d8b66c" stroke-width="10"/>
+<path d="M170 112h172l-18 54-22 14v176h-72V180l-22-14z" fill="#d8b66c"/>
+<path d="M142 356h228v42H142zM184 398h144v28H184z" fill="#d8b66c"/>
+<path d="M198 112l-26-35h168l-26 35z" fill="#f1d58d"/>
+<text x="256" y="468" text-anchor="middle" font-family="Georgia,serif" font-size="26" letter-spacing="5" fill="#f1d58d">ROTHSHILD</text>
+</svg>
