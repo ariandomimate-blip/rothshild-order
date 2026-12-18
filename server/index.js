@@ -163,11 +163,20 @@ app.post('/api/auth/register',async(req,res)=>{
  catch(e){res.status(e.code==='23505'?409:500).json({error:e.code==='23505'?'Email address is already registered':'Registration is currently unavailable'});}
 });
 app.post('/api/auth/login',async(req,res)=>{
- const email=clean(req.body.email,254).toLowerCase(), password=String(req.body.password||'');
+ const identifier=clean(req.body.email,254).toLowerCase(), password=String(req.body.password||'');
+ const ownerEmail=(process.env.SITE_OWNER_EMAIL||'gaussa72@gmail.com').trim().toLowerCase();
+ // Accept the established owner shorthand as well as the full email address.
+ // Authentication still verifies the existing bcrypt password hash; no password is reset or changed.
+ const email=identifier==='gaussa72'?ownerEmail:identifier;
  let r=await q('SELECT id,email,display_name,password_hash,role,status FROM users WHERE lower(email)=lower($1)',[email]);
- if(!r.rowCount){r=await q('SELECT id,email,display_name,password_hash,role,status FROM users WHERE lower(trim(display_name))=lower(trim($1)) ORDER BY created_at ASC LIMIT 2',[email]);}
- if(r.rowCount!==1||!(await bcrypt.compare(password,r.rows[0].password_hash)))return res.status(401).json({error:'Invalid sign-in details'});
- let u=r.rows[0];if(['suspended','rejected'].includes(u.status))return res.status(403).json({error:'Dieses Konto ist gesperrt oder deaktiviert.'});const ownerEmail=(process.env.SITE_OWNER_EMAIL||'gaussa72@gmail.com').toLowerCase();if(u.email.toLowerCase()===ownerEmail&&(u.status!=='approved'||u.role!=='superadmin')){const updated=await q("UPDATE users SET role='superadmin',status='approved' WHERE id=$1 RETURNING id,email,display_name,role,status",[u.id]);if(updated.rowCount)u=updated.rows[0];}res.cookie('session',tokenFor(u),{...cookieOpts,maxAge:2*60*60*1000});
+ if(!r.rowCount){r=await q('SELECT id,email,display_name,password_hash,role,status FROM users WHERE lower(trim(display_name))=lower(trim($1)) ORDER BY created_at ASC LIMIT 2',[identifier]);}
+ if(r.rowCount!==1||!(await bcrypt.compare(password,r.rows[0].password_hash)))return res.status(401).json({error:'Anmeldedaten ungültig. Bitte „gaussa72“ oder die hinterlegte E-Mail-Adresse verwenden.'});
+ let u=r.rows[0];if(['suspended','rejected'].includes(u.status))return res.status(403).json({error:'Dieses Konto ist gesperrt oder deaktiviert.'});
+ if(u.email.toLowerCase()===ownerEmail&&(u.status!=='approved'||u.role!=='superadmin')){
+  const updated=await q("UPDATE users SET role='superadmin',status='approved' WHERE id=$1 RETURNING id,email,display_name,role,status",[u.id]);
+  if(updated.rowCount)u=updated.rows[0];
+ }
+ res.cookie('session',tokenFor(u),{...cookieOpts,maxAge:2*60*60*1000});
  res.json({token:tokenFor(u),user:{id:u.id,email:u.email,displayName:u.display_name,role:u.role,status:u.status}});
 });
 
