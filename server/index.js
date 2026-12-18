@@ -58,6 +58,20 @@ app.use('/api/auth',rateLimit({windowMs:15*60*1000,limit:8,standardHeaders:true,
 app.use('/api/admin',rateLimit({windowMs:60*1000,limit:30,standardHeaders:true,legacyHeaders:false}));
 app.use('/api/conversations',rateLimit({windowMs:60*1000,limit:40,standardHeaders:true,legacyHeaders:false}));
 const q=(s,v=[])=>pool.query(s,v);
+// Privacy-preserving page analytics: store only public page paths and timestamps.
+// No IP addresses, cookies, user IDs, or fingerprinting are collected.
+app.use((req,res,next)=>{
+  if(req.method!=='GET') return next();
+  const pagePath=req.path||'/';
+  const isPublicDocument=pagePath==='/' || (pagePath.endsWith('.html') && !pagePath.startsWith('/admin'));
+  if(!isPublicDocument) return next();
+  res.on('finish',()=>{
+    if(res.statusCode>=200 && res.statusCode<400){
+      q('INSERT INTO page_views(page_path) VALUES($1)',[pagePath]).catch(err=>console.error('Page view write failed:',err.message));
+    }
+  });
+  next();
+});
 const cookieOpts={httpOnly:true,secure:prod || process.env.COOKIE_SECURE==='true',sameSite:prod?'none':'strict',path:'/'};
 function tokenFor(u){return jwt.sign({sub:u.id,role:u.role,status:u.status},process.env.JWT_SECRET,{expiresIn:'2h',issuer:'rothshild-platform'});}
 async function auth(req,res,next){
@@ -202,6 +216,21 @@ app.get('/api/admin/stats',auth,roles('admin','moderator'),async(req,res)=>{
   res.set('Cache-Control','private, no-store, max-age=0');
   res.json({counts:counts.rows[0],daily:daily.rows,generatedAt:new Date().toISOString()});
  }catch(e){console.error('Admin registration stats failed:',e.message);res.status(500).json({error:'Registrierungszahlen konnten nicht geladen werden.'});}
+});
+app.get('/api/admin/traffic',auth,roles('admin','moderator'),async(req,res)=>{
+ try{
+  const counts=await q(`SELECT COUNT(*)::int AS total,
+   COUNT(*) FILTER (WHERE viewed_at >= CURRENT_DATE)::int AS today,
+   COUNT(*) FILTER (WHERE viewed_at >= now()-INTERVAL '30 days')::int AS last30Days
+   FROM page_views`);
+  const daily=await q(`SELECT to_char(dates.day::date,'YYYY-MM-DD') AS day,COALESCE(n.count,0)::int AS count
+   FROM generate_series(CURRENT_DATE-INTERVAL '29 days',CURRENT_DATE,INTERVAL '1 day') AS dates(day)
+   LEFT JOIN (SELECT viewed_at::date AS day,COUNT(*)::int AS count FROM page_views WHERE viewed_at >= CURRENT_DATE-INTERVAL '29 days' GROUP BY viewed_at::date) n ON n.day=dates.day::date
+   ORDER BY dates.day`);
+  const topPages=await q("SELECT page_path,COUNT(*)::int AS count FROM page_views WHERE viewed_at >= now()-INTERVAL '30 days' GROUP BY page_path ORDER BY count DESC LIMIT 8");
+  res.set('Cache-Control','private, no-store, max-age=0');
+  res.json({counts:counts.rows[0],daily:daily.rows,topPages:topPages.rows,generatedAt:new Date().toISOString()});
+ }catch(e){console.error('Admin traffic stats failed:',e.message);res.status(500).json({error:'Besucherzahlen konnten nicht geladen werden.'});}
 });
 app.get('/api/admin/applications',auth,roles('admin','moderator'),async(req,res)=>{
  try{
