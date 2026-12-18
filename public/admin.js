@@ -8,7 +8,8 @@ function showLogin(message=''){ $('#loginPanel').hidden=false;$('#dashboard').hi
 function showDashboard(){ $('#loginPanel').hidden=true;$('#dashboard').hidden=false;$('#logout').hidden=false;}
 $('#loginForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.currentTarget);$('#loginMessage').textContent='Anmeldung wird geprüft …';try{const d=await api('/auth/login',{method:'POST',body:JSON.stringify({email:f.get('email'),password:f.get('password')})});if(d.token)sessionStorage.setItem(tokenKey,d.token);await loadDashboard();}catch(err){sessionStorage.removeItem(tokenKey);showLogin(err.message);}});
 $('#logout').addEventListener('click',async()=>{try{await api('/auth/logout',{method:'POST'});}catch{}sessionStorage.removeItem(tokenKey);showLogin('Du wurdest abgemeldet.');});
-$('#refresh').addEventListener('click',loadDashboard);\n$('#refreshApplications').addEventListener('click',loadApplications);
+$('#refresh').addEventListener('click',loadDashboard);
+$('#refreshApplications').addEventListener('click',loadApplications);
 $('#search').addEventListener('input',renderUsers);
 async function loadDashboard(){
  try{
@@ -16,13 +17,22 @@ async function loadDashboard(){
   if(!['admin','superadmin','moderator'].includes(me.user?.role))throw new Error('Dieses Konto besitzt keine Administrationsberechtigung.');
   canManage=me.user.role==='admin'||me.user.role==='superadmin';
   showDashboard();
-  const results=await Promise.allSettled([loadStats(),loadUsers(),loadApplications()]);
+  const results=await Promise.allSettled([loadStats(),loadTraffic(),loadUsers(),loadApplications()]);
   if(results[0].status==='rejected')$('#registrationChart').textContent='Statistik momentan nicht verfügbar: '+results[0].reason.message;
-  if(results[1].status==='rejected')$('#usersBody').innerHTML='<tr><td colspan="5">'+esc(results[1].reason.message)+'</td></tr>';
+  if(results[1].status==='rejected')$('#trafficChart').textContent='Besucherstatistik momentan nicht verfügbar: '+results[1].reason.message;
+  if(results[2].status==='rejected')$('#usersBody').innerHTML='<tr><td colspan="5">'+esc(results[2].reason.message)+'</td></tr>';
   $('#lastUpdated').textContent='Stand: '+new Date().toLocaleString('de-DE');
  }catch(err){showLogin(err.message);}
 }
 async function loadStats(){const d=await api('/admin/stats');const c=d.counts||{};$('#totalCount').textContent=c.total??0;$('#pendingCount').textContent=c.pending??0;$('#approvedCount').textContent=c.approved??0;$('#todayCount').textContent=c.today??0;$('#monthCount').textContent=c.last30Days??0;$('#inactiveCount').textContent=(c.rejected??0)+(c.suspended??0);const rows=d.daily||[];const max=Math.max(1,...rows.map(x=>Number(x.count)||0));const bars=rows.map((x,i)=>{const n=Number(x.count)||0;const h=Math.max(2,Math.round(n/max*125));const y=138-h;return '<g><title>'+esc(x.day)+': '+n+'</title><rect x="'+(5+i*33)+'" y="'+y+'" width="24" height="'+h+'" rx="3"></rect></g>';}).join('');$('#registrationChart').innerHTML='<svg viewBox="0 0 1000 145" preserveAspectRatio="none" role="img" aria-label="Registrierungen der letzten 30 Tage">'+bars+'</svg>';}
+async function loadTraffic(){
+ const d=await api('/admin/traffic');const c=d.counts||{};
+ $('#viewsTotal').textContent=c.total??0;$('#viewsToday').textContent=c.today??0;$('#viewsMonth').textContent=c.last30Days??0;
+ const rows=d.daily||[],max=Math.max(1,...rows.map(x=>Number(x.count)||0));
+ const bars=rows.map((x,i)=>{const n=Number(x.count)||0;const h=Math.max(2,Math.round(n/max*125));const y=138-h;return '<g><title>'+esc(x.day)+': '+n+'</title><rect x="'+(5+i*33)+'" y="'+y+'" width="24" height="'+h+'" rx="3"></rect></g>';}).join('');
+ $('#trafficChart').innerHTML='<svg viewBox="0 0 1000 145" preserveAspectRatio="none" role="img" aria-label="Webseitenaufrufe der letzten 30 Tage">'+bars+'</svg>';
+ const pages=d.topPages||[];$('#topPages').innerHTML=pages.length?'<p><b>Meistbesuchte Seiten (30 Tage):</b> '+pages.map(p=>esc(p.page_path)+' ('+Number(p.count)+')').join(' · ')+'</p>':'Noch keine erfassten Seitenaufrufe.';
+}
 async function loadUsers(){allUsers=await api('/admin/users');renderUsers();}
 async function loadApplications(){
  try{allApplications=await api('/admin/applications');renderApplications();}
