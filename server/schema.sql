@@ -183,3 +183,13 @@ CREATE TABLE IF NOT EXISTS membership_applications (
  reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS membership_applications_status_created_idx ON membership_applications(status,created_at DESC);
+
+-- Privacy-preserving page-view totals for the private administration dashboard.
+-- Retains timestamp and public page path only; no visitor identifiers or IP addresses.
+CREATE TABLE IF NOT EXISTS page_views (
+ id BIGSERIAL PRIMARY KEY,
+ page_path TEXT NOT NULL,
+ viewed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS page_views_viewed_at_idx ON page_views(viewed_at DESC);
+CREATE INDEX IF NOT EXISTS page_views_path_viewed_idx ON page_views(page_path,viewed_at DESC);
